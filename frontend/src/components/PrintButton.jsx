@@ -3,7 +3,7 @@ import { Printer } from 'lucide-react';
 export default function PrintButton({ orderId, className = '' }) {
   const printOrder = async () => {
     try {
-      const base = import.meta.env.VITE_API_URL || 'https://smartprint-am7g.onrender.com';
+      const base = import.meta.env.VITE_API_URL || 'https://smartprint-8qht.onrender.com';
       const tokenValue = localStorage.getItem('sp_token');
       const response = await fetch(`${base}/api/orders/${orderId}/pdf`, {
         headers: {

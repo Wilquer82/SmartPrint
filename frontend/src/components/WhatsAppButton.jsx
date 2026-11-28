@@ -30,7 +30,7 @@ export default function WhatsAppButton({ orderId, className = '', disabled = fal
 
   const downloadPdf = async () => {
     try {
-      const base = import.meta.env.VITE_API_URL || 'https://smartprint-am7g.onrender.com';
+      const base = import.meta.env.VITE_API_URL || 'https://smartprint-8qht.onrender.com';
       const tokenValue = localStorage.getItem('sp_token');
       const response = await fetch(`${base}/api/orders/${orderId}/pdf`, {
         headers: tokenValue ? { Authorization: `Bearer ${tokenValue}` } : {},

@@ -108,27 +108,13 @@ export const buildOrderPdfBuffer = async (order) => {
       pix: 'PIX', dinheiro: 'DINHEIRO', debito: 'DÉBITO', credito: 'CRÉDITO', parcelado: 'PARCELADO',
     }[order.paymentMethod] || String(order.paymentMethod || 'A COMBINAR').toUpperCase();
 
-    const drawLogo = (x, y) => {
-      doc.save();
-      doc.circle(x + 18, y + 18, 18).fill('#111827');
-      doc.rect(x, y, 18, 18).fill('#00a6c7');
-      doc.rect(x + 18, y, 18, 18).fill('#e91e73');
-      doc.rect(x + 18, y + 18, 18, 18).fill('#f4d21f');
-      doc.rect(x, y + 18, 18, 18).fill('#111827');
-      doc.lineWidth(1.5).strokeColor('#111827').moveTo(x + 18, y).lineTo(x + 18, y + 36).stroke();
-      doc.moveTo(x, y + 18).lineTo(x + 36, y + 18).stroke();
-      doc.circle(x + 18, y + 18, 5).fill('#fff').stroke('#111827');
-      doc.restore();
-      doc.font('Helvetica-Bold').fontSize(25).fillColor('#111827').text('smart print.', x, y + 43);
-      doc.font('Helvetica').fontSize(8).fillColor('#111827').text('gráfica e comunicação visual', x + 3, y + 72);
-    };
-
     const labelValue = (label, value, x, y, width) => {
       doc.font('Helvetica-Bold').fontSize(9).fillColor('#111827').text(`${label}:`, x, y, { continued: true });
       doc.font('Helvetica').text(` ${value || '—'}`, { width });
     };
 
-    drawLogo(left + 8, 16);
+    doc.font('Helvetica-Bold').fontSize(18).fillColor('#111827').text('Documento', left + 8, 28);
+    doc.font('Helvetica').fontSize(9).fillColor('#6b7280').text('Gestão de pedidos', left + 8, 51);
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#111827').text(client.name || 'Cliente não cadastrado', 330, 18, { width: 235, align: 'right' });
     doc.font('Helvetica').fontSize(10).text(`Cnpj: ${client.document || '—'}`, 330, 34, { width: 235, align: 'right' });
     doc.text(client.address || '—', 330, 50, { width: 235, align: 'right' });
@@ -202,7 +188,7 @@ export const buildOrderPdfBuffer = async (order) => {
     doc.moveTo(left, signatureY).lineTo(left + 220, signatureY).stroke('#111827');
     doc.moveTo(right - 220, signatureY).lineTo(right, signatureY).stroke('#111827');
     doc.font('Helvetica').fontSize(8).fillColor('#111827').text(client.name || 'Cliente', left, signatureY + 7, { width: 220, align: 'center' });
-    doc.text('LINDOIANO FONTES DE AGUAS MINERAIS LTDA', right - 220, signatureY + 7, { width: 220, align: 'center' });
+    doc.text('Responsável', right - 220, signatureY + 7, { width: 220, align: 'center' });
     doc.moveTo(left, 805).lineTo(right, 805).stroke('#111827');
 
     doc.end();
@@ -217,8 +203,7 @@ const buildWhatsappText = (order, client) => {
   const discount = Number(order.discount || 0);
   const finalValue = Number(order.finalValue ?? Math.max(0, subtotal - discount));
   const documentLabel = buildOrderDocumentLabel(order).toUpperCase();
-  lines.push('*SMART PRINT*');
-  lines.push('gráfica e comunicação visual');
+  lines.push('*DOCUMENTO DE DEMONSTRAÇÃO*');
   lines.push(`*${documentLabel} Nº ${order.number}*`);
   lines.push('');
   lines.push(`Cliente: ${clientName}`);

@@ -6,7 +6,7 @@ import { StaticRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
 for (const production of [true, false]) {
-  test(`login ${production ? 'hides' : 'offers'} demo access in ${production ? 'production' : 'development'}`, async () => {
+  test(`login form never exposes sample credentials in ${production ? 'production' : 'development'}`, async () => {
     const server = await createServer({
       server: { middlewareMode: true },
       define: { 'import.meta.env.PROD': JSON.stringify(production) },
@@ -17,13 +17,9 @@ for (const production of [true, false]) {
       const html = renderToString(React.createElement(StaticRouter, { location: '/login' },
         React.createElement(AuthProvider, null, React.createElement(Login))));
 
-      assert.equal(html.includes('Acesso rápido'), !production);
-      assert.equal(html.includes('admin@smartprint.com'), !production);
-      assert.equal(html.includes('admin123'), !production);
-      if (production) {
-        assert.match(html, /type="email"[^>]*value=""/);
-        assert.match(html, /type="password"[^>]*value=""/);
-      }
+      assert.equal(html.includes('Acesso rápido'), false);
+      assert.match(html, /type="email"[^>]*value=""/);
+      assert.match(html, /type="password"[^>]*value=""/);
     } finally {
       await server.close();
     }

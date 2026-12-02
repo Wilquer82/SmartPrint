@@ -1,7 +1,7 @@
 {
-  "name": "smartprint-backend",
+  "name": "demo-api",
   "version": "1.0.0",
-  "description": "PDV SmartPrint Lindóia - API (Node/Express/MongoDB)",
+  "description": "API para demonstrações",
   "main": "server.js",
   "type": "module",
   "scripts": {
@@ -14,7 +14,7 @@
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.19.2",
+    "express": "^4.22.3",
     "express-rate-limit": "^8.7.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",

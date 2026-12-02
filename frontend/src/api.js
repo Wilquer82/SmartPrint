@@ -1,11 +1,17 @@
-const BASE = import.meta.env.VITE_API_URL || 'https://smartprint-8qht.onrender.com'; // em dev usa proxy do Vite (/api -> :5000)
+import { demoApi } from './demoApi.js';
 
+const BASE = import.meta.env.VITE_API_URL || '';
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
+export const apiUrl = (path) => `${BASE}${path}`;
 const token = () => localStorage.getItem('sp_token');
 
 export async function api(path, { method = 'GET', body } = {}) {
+  if (DEMO_MODE) return demoApi(path, { method, body });
+
   let res;
   try {
-    res = await fetch(`${BASE}${path}`, {
+    res = await fetch(apiUrl(path), {
       method,
       headers: {
         'Content-Type': 'application/json',

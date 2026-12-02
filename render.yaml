@@ -1,31 +1,33 @@
 services:
   - type: web
-    name: smartprint-api
+    name: demo-api
     runtime: node
     rootDir: backend
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
-      - key: MONGO_URI
-        sync: false
-      - key: JWT_SECRET
-        generateValue: true
-      - key: JWT_EXPIRES
-        value: 7d
-      - key: CLIENT_URL
-        sync: false
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: DEMO_MODE
+        value: "true"
 
   - type: web
-    name: smartprint-frontend
+    name: demo-site
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: VITE_DEMO_MODE
+        value: "true"
       - key: VITE_API_URL
-        sync: false
-    # Serviços criados manualmente também precisam desta regra no painel do Render.
+        fromService:
+          type: web
+          name: demo-api
+          envVarKey: RENDER_EXTERNAL_URL
     routes:
       - type: rewrite
         source: /*

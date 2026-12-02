@@ -17,7 +17,7 @@ const menu = [
 const roleLabel = { admin: 'Administrador', atendente: 'Atendente', producao: 'Produção' };
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, logout, demoMode } = useAuth();
   const navigate = useNavigate();
 
   return (
@@ -46,18 +46,27 @@ export default function Layout({ children }) {
         <div className="p-3 border-t border-white/10">
           <div className="px-2 py-2 text-xs text-white/60">
             <div className="font-semibold text-white text-sm">{user?.name}</div>
-            {roleLabel[user?.role]}
+            {demoMode ? 'Modo demonstração' : roleLabel[user?.role]}
           </div>
-          <button
-            onClick={() => { logout(); navigate('/login'); }}
-            className="w-full mt-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-red-500/20 hover:text-red-200 transition"
-          >
-            <LogOut size={16} /> Sair
-          </button>
+          {!demoMode && (
+            <button
+              onClick={() => { logout(); navigate('/login'); }}
+              className="w-full mt-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-red-500/20 hover:text-red-200 transition"
+            >
+              <LogOut size={16} /> Sair
+            </button>
+          )}
         </div>
       </aside>
       <main className="flex-1 min-w-0 overflow-x-hidden">
-        <div className="p-4 sm:p-6 max-w-7xl mx-auto">{children}</div>
+        <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+          {demoMode && (
+            <div role="status" className="mb-5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+              Demonstração: dados fictícios ficam apenas nesta sessão do navegador. Não informe dados reais.
+            </div>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );

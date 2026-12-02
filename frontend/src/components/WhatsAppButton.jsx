@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageCircle, Copy, Check, Download } from 'lucide-react';
-import { api } from '../api';
+import { api, apiUrl } from '../api.js';
 import Modal from './Modal.jsx';
 
 export default function WhatsAppButton({ orderId, className = '', disabled = false }) {
@@ -30,9 +30,11 @@ export default function WhatsAppButton({ orderId, className = '', disabled = fal
 
   const downloadPdf = async () => {
     try {
-      const base = import.meta.env.VITE_API_URL || 'https://smartprint-8qht.onrender.com';
+      if (import.meta.env.VITE_DEMO_MODE === 'true') {
+        throw new Error('O download de PDF está disponível fora do modo de demonstração.');
+      }
       const tokenValue = localStorage.getItem('sp_token');
-      const response = await fetch(`${base}/api/orders/${orderId}/pdf`, {
+      const response = await fetch(apiUrl(`/api/orders/${orderId}/pdf`), {
         headers: tokenValue ? { Authorization: `Bearer ${tokenValue}` } : {},
       });
       if (!response.ok) throw new Error('Não foi possível gerar o PDF do documento.');

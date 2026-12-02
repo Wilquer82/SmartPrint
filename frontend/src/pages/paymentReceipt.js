@@ -22,7 +22,7 @@ export const createPaymentReceipt = (order, paymentIndex) => {
   const title = payment.type === 'entrada' ? 'Entrada recebida' : 'Pagamento recebido';
   const paidAt = payment.paidAt ? new Date(payment.paidAt).toLocaleDateString('pt-BR') : '—';
   const text = [
-    '*SMART PRINT*',
+    '*COMPROVANTE*',
     '*RECIBO DE PAGAMENTO*',
     `Pedido: #${order.number}`,
     `Cliente: ${order.client?.name || '—'}`,

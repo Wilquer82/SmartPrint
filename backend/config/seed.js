@@ -3,21 +3,23 @@ dotenv.config();
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 
-const users = [
-  { name: 'Administrador', email: 'admin@smartprint.com', password: 'admin123', role: 'admin' },
-  { name: 'Atendente', email: 'atendente@smartprint.com', password: 'atend123', role: 'atendente' },
-  { name: 'Produção', email: 'producao@smartprint.com', password: 'prod123', role: 'producao' },
-];
+const users = JSON.parse(process.env.SEED_USERS_JSON || 'null');
 
 const run = async () => {
+  if (!Array.isArray(users) || users.length === 0) {
+    throw new Error('Defina SEED_USERS_JSON com os usuários autorizados a serem criados.');
+  }
+  if (users.some((user) => !user.name || !user.email || !user.password || !user.role)) {
+    throw new Error('Cada usuário precisa de nome, e-mail, senha e perfil.');
+  }
+
   await mongoose.connect(process.env.MONGO_URI);
   for (const u of users) {
     const exists = await User.findOne({ email: u.email });
     if (!exists) await User.create(u);
     else console.log(`Já existe: ${u.email}`);
   }
-  console.log('Seed concluído. Usuários:');
-  users.forEach((u) => console.log(`  ${u.email} / ${u.password} (${u.role})`));
+  console.log(`Seed concluído para ${users.length} usuário(s).`);
   process.exit(0);
 };
 

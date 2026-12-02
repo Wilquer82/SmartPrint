@@ -84,8 +84,9 @@ test('buildOrderPdfBuffer should return a PDF buffer for a valid order', async (
   assert.ok(Buffer.isBuffer(buffer));
   assert.ok(buffer.length > 1000);
   assert.match(buffer.toString('latin1'), /PDF/);
+  assert.doesNotMatch(buffer.toString('latin1'), /smart print|lindoiano/i);
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartprint-pdf-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-pdf-'));
   const filePath = path.join(tmpDir, 'test-order.pdf');
   fs.writeFileSync(filePath, buffer);
   assert.ok(fs.existsSync(filePath));

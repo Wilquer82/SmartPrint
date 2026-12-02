@@ -15,7 +15,7 @@ export default function PaymentReceiptPrintButton({ text }) {
       return;
     }
 
-    const receiptText = escapeHtml(text.replace(/^\*SMART PRINT\*\n/, '').replace(/\*/g, ''));
+    const receiptText = escapeHtml(text.replace(/^\*COMPROVANTE\*\n/, '').replace(/\*/g, ''));
     printWindow.document.open();
     printWindow.document.write(`<!doctype html>
       <html lang="pt-BR">
@@ -32,7 +32,7 @@ export default function PaymentReceiptPrintButton({ text }) {
             }
           </style>
         </head>
-        <body><h1>SMART PRINT</h1><pre>${receiptText}</pre></body>
+        <body><h1>Comprovante de pagamento</h1><pre>${receiptText}</pre></body>
       </html>`);
     printWindow.document.close();
 

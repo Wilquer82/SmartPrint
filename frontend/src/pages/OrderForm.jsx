@@ -214,7 +214,7 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
               ? `Editar ${getOrderDocumentLabel({ status: orderStatus, amountPaid })}`
               : quickOrder ? 'Novo Pedido rápido' : 'Novo Orçamento'}
           </h1>
-          <p className="text-sm text-slate-500">Grandes formatos · Adesivagem · SmartPrint Lindóia</p>
+          <p className="text-sm text-slate-500">Orçamentos e pedidos de serviços gráficos</p>
         </div>
         <Link to="/pedidos" className="text-sm text-slate-500 hover:underline">← Voltar</Link>
       </div>}

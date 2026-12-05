@@ -10,7 +10,7 @@ O arquivo `render.yaml` define somente um serviço estático:
 
 No Render, crie um Blueprint a partir deste repositório e selecione `render.yaml`. A regra de rewrite já permite abrir as rotas do frontend diretamente.
 
-O frontend não chama API nem banco neste modo. Na tela de login, qualquer e-mail válido e senha preenchida são aceitos; nenhum dado de autenticação é enviado ou armazenado. Os dados fictícios ficam apenas na memória do navegador e reiniciam ao recarregar a página. Não informe dados reais de clientes.
+O frontend não chama API nem banco neste modo. A demonstração abre diretamente no aplicativo, sem tela de login ou credenciais. Os dados fictícios ficam apenas na memória do navegador e reiniciam ao recarregar a página. Não informe dados reais de clientes.
 
 ## Executar localmente
 

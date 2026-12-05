@@ -5,13 +5,14 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const demoMode = import.meta.env.VITE_DEMO_MODE === 'true';
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(() => (
+    demoMode ? { name: 'Visitante', role: 'admin' } : null
+  ));
+  const [loading, setLoading] = useState(!demoMode);
 
   useEffect(() => {
     if (demoMode) {
       localStorage.removeItem('sp_token');
-      setLoading(false);
       return;
     }
 

@@ -23,7 +23,8 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/login" element={demoMode ? <Navigate to="/" replace /> : <Login />} />
+      {/* Keep the login route out of demo builds. */}
+      {!demoMode && <Route path="/login" element={<Login />} />}
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/pedidos" element={<Protected><Orders /></Protected>} />
       <Route path="/pedidos/novo" element={<Protected><OrderForm /></Protected>} />

@@ -1,18 +1,5 @@
 services:
   - type: web
-    name: demo-api
-    runtime: node
-    rootDir: backend
-    buildCommand: npm ci
-    startCommand: npm start
-    healthCheckPath: /api/health
-    envVars:
-      - key: NODE_VERSION
-        value: 22.12.0
-      - key: DEMO_MODE
-        value: "true"
-
-  - type: web
     name: demo-site
     runtime: static
     rootDir: frontend
@@ -23,11 +10,6 @@ services:
         value: 22.12.0
       - key: VITE_DEMO_MODE
         value: "true"
-      - key: VITE_API_URL
-        fromService:
-          type: web
-          name: demo-api
-          envVarKey: RENDER_EXTERNAL_URL
     routes:
       - type: rewrite
         source: /*

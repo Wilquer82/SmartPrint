@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import BrandMark from '../components/BrandMark.jsx';
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login, user, demoMode } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,7 +32,19 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-[#f6f7f5] p-4">
       <div className="w-full max-w-md">
         <div className="bg-white border border-slate-200 rounded-2xl shadow-[0_12px_40px_rgba(17,24,39,0.08)] p-8">
-          <div className="flex justify-center mb-8"><BrandMark /></div>
+          <div className="mb-8 text-center">
+            {demoMode ? (
+              <>
+                <h1 className="text-2xl font-semibold text-slate-800">Gestão Gráfica</h1>
+                <p className="mt-2 text-sm text-slate-500">Acesse a demonstração</p>
+              </>
+            ) : <BrandMark />}
+          </div>
+          {demoMode && (
+            <p className="mb-5 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+              Modo demonstração: use qualquer e-mail válido e qualquer senha.
+            </p>
+          )}
           <form onSubmit={submit} className="space-y-4">
             <div>
               <label className="text-sm font-medium text-slate-600">E-mail</label>

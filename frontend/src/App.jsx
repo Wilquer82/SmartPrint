@@ -19,11 +19,9 @@ function Protected({ children }) {
 }
 
 export default function App() {
-  const demoMode = import.meta.env.VITE_DEMO_MODE === 'true';
-
   return (
     <Routes>
-      <Route path="/login" element={demoMode ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/login" element={<Login />} />
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/pedidos" element={<Protected><Orders /></Protected>} />
       <Route path="/pedidos/novo" element={<Protected><OrderForm /></Protected>} />

@@ -24,7 +24,12 @@ export default function Layout({ children }) {
     <div className="min-h-screen lg:flex">
       <aside className="w-full lg:w-64 bg-brand-900 text-white flex flex-col shrink-0">
         <div className="p-5 border-b border-white/10">
-          <BrandMark dark />
+          {demoMode ? (
+            <>
+              <h1 className="text-lg font-semibold">Gestão Gráfica</h1>
+              <p className="mt-1 text-xs text-white/60">Ambiente de demonstração</p>
+            </>
+          ) : <BrandMark dark />}
         </div>
         <nav className="flex-1 p-3 space-y-1 overflow-x-auto">
           {menu.filter((m) => !m.adminOnly || user?.role === 'admin').map((m) => (
@@ -48,14 +53,12 @@ export default function Layout({ children }) {
             <div className="font-semibold text-white text-sm">{user?.name}</div>
             {demoMode ? 'Modo demonstração' : roleLabel[user?.role]}
           </div>
-          {!demoMode && (
-            <button
-              onClick={() => { logout(); navigate('/login'); }}
-              className="w-full mt-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-red-500/20 hover:text-red-200 transition"
-            >
-              <LogOut size={16} /> Sair
-            </button>
-          )}
+          <button
+            onClick={() => { logout(); navigate('/login'); }}
+            className="w-full mt-2 flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-red-500/20 hover:text-red-200 transition"
+          >
+            <LogOut size={16} /> Sair
+          </button>
         </div>
       </aside>
       <main className="flex-1 min-w-0 overflow-x-hidden">

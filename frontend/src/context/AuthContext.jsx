@@ -11,7 +11,6 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (demoMode) {
       localStorage.removeItem('sp_token');
-      setUser({ name: 'Visitante', role: 'admin' });
       setLoading(false);
       return;
     }
@@ -28,7 +27,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (email, password) => {
-    if (demoMode) return user;
+    if (demoMode) {
+      if (!email || !password) throw new Error('Informe um e-mail e uma senha para continuar.');
+      const demoUser = { name: email.split('@')[0] || 'Visitante', role: 'admin' };
+      setUser(demoUser);
+      return demoUser;
+    }
 
     const data = await api('/api/auth/login', { method: 'POST', body: { email, password } });
     localStorage.setItem('sp_token', data.token);
@@ -37,7 +41,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
-    if (demoMode) return;
+    if (demoMode) {
+      localStorage.removeItem('sp_token');
+      setUser(null);
+      return;
+    }
 
     localStorage.clear();
     setUser(null);

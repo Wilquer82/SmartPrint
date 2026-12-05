@@ -4,35 +4,24 @@ Aplicação de demonstração para acompanhar orçamentos, pedidos, produção, 
 
 ## Publicar no Render
 
-O arquivo `render.yaml` define dois serviços:
+O arquivo `render.yaml` define somente um serviço estático:
 
-- **demo-api:** API Node.js em modo de demonstração, sem conexão com banco e com somente o endpoint de saúde disponível.
-- **demo-site:** aplicação React/Vite com dados fictícios isolados na memória do navegador, sem login.
+- **demo-site:** aplicação React/Vite com dados fictícios isolados na memória do navegador e login simulado.
 
 No Render, crie um Blueprint a partir deste repositório e selecione `render.yaml`. A regra de rewrite já permite abrir as rotas do frontend diretamente.
 
-Os dados da interface são fictícios e reiniciam ao recarregar a página. Não informe dados reais de clientes. O serviço de API pode entrar em suspensão no plano gratuito; a demonstração visual continua funcionando sem depender dele.
+O frontend não chama API nem banco neste modo. Na tela de login, qualquer e-mail válido e senha preenchida são aceitos; nenhum dado de autenticação é enviado ou armazenado. Os dados fictícios ficam apenas na memória do navegador e reiniciam ao recarregar a página. Não informe dados reais de clientes.
 
 ## Executar localmente
 
-Frontend:
+Configure o modo demonstração e inicie o frontend:
 
 ```powershell
 cd frontend
 npm ci
+$env:VITE_DEMO_MODE = "true"
 npm run dev
 ```
-
-Backend em modo de demonstração, em outro terminal:
-
-```powershell
-cd backend
-npm ci
-$env:DEMO_MODE = "true"
-npm start
-```
-
-O frontend usa o proxy local do Vite para a API durante o desenvolvimento. Para iniciar a interface diretamente em modo de demonstração, configure `VITE_DEMO_MODE=true` no ambiente do Vite.
 
 ## Funcionalidades
 

@@ -1,34 +1,46 @@
 import { useState } from 'react';
 import { Plus, Trash2, CheckCircle2, AlertTriangle, Bell } from 'lucide-react';
-import { api, fmt, fmtDate } from '../api';
+import { api, fmt, fmtCivilDate, fmtDate } from '../api';
+import { calendarDate, getSaoPauloDateKey } from '../dateUtils.js';
 import Modal from '../components/Modal.jsx';
 import ListSkeleton from '../components/ListSkeleton.jsx';
 import Pagination from '../components/Pagination.jsx';
 import { getListState } from '../hooks/listState.js';
 import { useServerPagination } from '../hooks/useServerPagination.js';
+import PeriodExport from '../components/PeriodExport.jsx';
+import ThermalPrintButton from '../components/ThermalPrintButton.jsx';
+import { buildPayableThermalHtml } from './thermalPrint.js';
 
 const categories = ['consumo', 'insumo', 'aluguel', 'funcionario', 'imposto', 'outro'];
-const PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 20;
 const catLabel = { consumo: 'Conta de consumo', insumo: 'Insumo/Material', aluguel: 'Aluguel', funcionario: 'Funcionário', imposto: 'Imposto', outro: 'Outro' };
 
 export default function Payables() {
   const [showNew, setShowNew] = useState(false);
   const [filter, setFilter] = useState('open');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [actionError, setActionError] = useState('');
   const [form, setForm] = useState({ description: '', category: 'consumo', value: '', dueDate: '', recurring: false, notes: '' });
-  const filters = filter === 'all' ? '' : `paid=${filter === 'paid'}`;
-  const list = useServerPagination('/api/payables', filters, page, PAGE_SIZE);
+  const paidFilter = filter === 'paid' ? 'true' : filter === 'open' ? 'false' : '';
+  const dateFilter = fromDate || toDate ? `from=${fromDate}&to=${toDate}` : '';
+  const allFilters = [paidFilter, dateFilter].filter(Boolean).join('&');
+  const list = useServerPagination('/api/payables', allFilters, page, pageSize);
   const { items, total, summary, loading, error, retry } = list;
   const listState = getListState({ loading, error, items });
 
-  const today = new Date();
-  const in3 = new Date(today.getTime() + 3 * 86400000);
+  const today = getSaoPauloDateKey();
+  const in3 = new Date(`${today}T00:00:00.000Z`);
+  in3.setUTCDate(in3.getUTCDate() + 3);
+  const dueSoonThrough = in3.toISOString().slice(0, 10);
   const rowStyle = (p) => {
     if (p.paid) return 'bg-emerald-50/50';
-    const d = new Date(p.dueDate);
-    if (d < today) return 'bg-red-50';
-    if (d <= in3) return 'bg-amber-50';
+    const dueDate = calendarDate(p.dueDate);
+    if (!dueDate) return '';
+    if (dueDate < today) return 'bg-red-50';
+    if (dueDate <= dueSoonThrough) return 'bg-amber-50';
     return '';
   };
 
@@ -78,12 +90,15 @@ export default function Payables() {
           <h1 className="text-2xl font-bold">Contas a Pagar</h1>
           <p className="text-sm text-slate-500">{total} conta(s) · Em aberto: <strong className="text-red-600">{fmt(totalOpen)}</strong></p>
         </div>
-        <div className="flex gap-2">
-          <select value={filter} onChange={(e) => { setPage(1); setFilter(e.target.value); }} className="px-3 py-2 border rounded-lg text-sm bg-white">
+        <div className="flex flex-wrap gap-2">
+          <PeriodExport type="finance" label="Exportar financeiro CSV" />
+          <select value={filter} onChange={(e) => { setPage(1); setFilter(e.target.value); setFromDate(''); setToDate(''); }} className="px-3 py-2 border rounded-lg text-sm bg-white">
             <option value="open">Em aberto</option>
             <option value="paid">Pagas</option>
             <option value="all">Todas</option>
           </select>
+          <input type="date" value={fromDate} onChange={(e) => { setPage(1); setFromDate(e.target.value); }} className="px-3 py-2 border rounded-lg text-sm bg-white" placeholder="De" />
+          <input type="date" value={toDate} onChange={(e) => { setPage(1); setToDate(e.target.value); }} className="px-3 py-2 border rounded-lg text-sm bg-white" placeholder="Até" />
           <button onClick={() => setShowNew(true)} className="inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 rounded-lg text-sm font-medium">
             <Plus size={16} /> Nova Conta
           </button>
@@ -118,7 +133,9 @@ export default function Payables() {
       {actionError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</div>}
 
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
-        <table className="w-full text-sm">
+        <Pagination page={list.page} pageSize={list.pageSize} total={total} onPageChange={setPage} onPageSizeChange={(size) => { setPage(1); setPageSize(size); }} />
+        <div className="min-w-0">
+        <table className="responsive-table text-sm">
           <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
             <tr>
               <th className="text-left px-5 py-3">Descrição</th>
@@ -138,22 +155,23 @@ export default function Payables() {
             {listState === 'empty' && <tr><td colSpan="6" className="text-center py-10 text-slate-400">Nenhuma conta cadastrada.</td></tr>}
             {listState === 'ready' && items.map((p) => (
               <tr key={p._id} className={`border-t ${rowStyle(p)}`}>
-                <td className="px-5 py-3">
+                <td data-label="Descrição" className="px-5 py-3">
                   {p.description}
                   {p.recurring && <span className="ml-2 text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded">recorrente</span>}
                 </td>
-                <td className="px-5 py-3 text-slate-500">{catLabel[p.category] || p.category}</td>
-                <td className="px-5 py-3">{fmtDate(p.dueDate)}</td>
-                <td className="px-5 py-3 text-right font-semibold">{fmt(p.value)}</td>
-                <td className="px-5 py-3 text-center">
+                <td data-label="Categoria" className="px-5 py-3 text-slate-500">{catLabel[p.category] || p.category}</td>
+                <td data-label="Vencimento" className="px-5 py-3">{fmtCivilDate(p.dueDate)}</td>
+                <td data-label="Valor" className="px-5 py-3 text-right font-semibold">{fmt(p.value)}</td>
+                <td data-label="Status" className="px-5 py-3 text-center">
                   {p.paid
                     ? <span className="text-xs font-semibold text-emerald-600">PAGA em {fmtDate(p.paidAt)}</span>
-                    : new Date(p.dueDate) < today
+                    : calendarDate(p.dueDate) && calendarDate(p.dueDate) < today
                       ? <span className="text-xs font-semibold text-red-600">VENCIDA</span>
                       : <span className="text-xs text-slate-500">aberta</span>}
                 </td>
-                <td className="px-5 py-3 text-right">
-                  <div className="inline-flex gap-2">
+                <td data-label="Ações" className="px-5 py-3 text-right">
+                  <div className="inline-flex flex-wrap gap-2">
+                    {!p.paid && <ThermalPrintButton html={buildPayableThermalHtml(p)} label="Pendência 80 mm" className="!py-1.5 !px-2.5 text-xs" />}
                     {!p.paid && <button onClick={() => pay(p._id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white text-xs hover:bg-emerald-600"><CheckCircle2 size={12} /> Pagar</button>}
                     <button onClick={() => remove(p._id)} className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
                   </div>
@@ -162,7 +180,7 @@ export default function Payables() {
             ))}
           </tbody>
         </table>
-        <Pagination page={list.page} pageSize={list.pageSize} total={total} onPageChange={setPage} />
+        </div>
       </div>
 
       <Modal open={showNew} onClose={() => setShowNew(false)} title="Cadastrar conta a pagar">

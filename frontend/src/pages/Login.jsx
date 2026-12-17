@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import BrandMark from '../components/BrandMark.jsx';
 
 export default function Login() {
-  const { login, user, demoMode } = useAuth();
+  const { login, user } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,7 +19,7 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
+      await login(identifier, password);
       navigate('/');
     } catch (err) {
       setError(err.message);
@@ -28,30 +28,21 @@ export default function Login() {
     }
   };
 
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f6f7f5] p-4">
       <div className="w-full max-w-md">
         <div className="bg-white border border-slate-200 rounded-2xl shadow-[0_12px_40px_rgba(17,24,39,0.08)] p-8">
-          <div className="mb-8 text-center">
-            {demoMode ? (
-              <>
-                <h1 className="text-2xl font-semibold text-slate-800">Gestão Gráfica</h1>
-                <p className="mt-2 text-sm text-slate-500">Acesse a demonstração</p>
-              </>
-            ) : <BrandMark />}
-          </div>
-          {demoMode && (
-            <p className="mb-5 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
-              Modo demonstração: use qualquer e-mail válido e qualquer senha.
-            </p>
-          )}
+          <div className="flex justify-center mb-8"><BrandMark /></div>
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label className="text-sm font-medium text-slate-600">E-mail</label>
+              <label className="text-sm font-medium text-slate-600">Nome de usuário ou e-mail</label>
               <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                type="text"
+                autoComplete="username"
+                placeholder="Digite seu nome de usuário ou e-mail"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
                 className="mt-1 w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none"
                 required
               />

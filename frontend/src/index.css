@@ -2,32 +2,227 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply text-slate-800 antialiased;
-  background: #f6f7f5;
-  font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+.brand-lockup { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+.brand-wordmark { min-width: 0; }
+.brand-wordmark strong {
+  display: block;
+  font-size: 1.05rem;
+  letter-spacing: -0.03em;
 }
 
-button, input, select, textarea { font: inherit; }
+.brand-wordmark span {
+  display: block;
+  margin-top: 0.28rem;
+  font-size: 0.48rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.62;
+  white-space: normal;
+}
 
-.brand-lockup { display: inline-flex; align-items: center; gap: 0.75rem; }
-.brand-mark { position: relative; width: 2.75rem; height: 2.75rem; overflow: hidden; border-radius: 50%; background: #111827; flex: 0 0 auto; }
-.brand-mark span { position: absolute; width: 50%; height: 50%; }
-.brand-mark-cyan { top: 0; left: 0; background: #00a6c7; border-radius: 100% 0 0 0; }
-.brand-mark-magenta { top: 0; right: 0; background: #e91e73; border-radius: 0 100% 0 0; }
-.brand-mark-yellow { bottom: 0; right: 0; background: #f4d21f; border-radius: 0 0 100% 0; }
-.brand-mark-black { bottom: 0; left: 0; background: #111827; border-radius: 0 0 0 100%; }
-.brand-mark-center { inset: 36%; width: 28% !important; height: 28% !important; background: #fff; border: 3px solid #111827; border-radius: 50%; }
-.brand-mark::before, .brand-mark::after { content: ''; position: absolute; z-index: 2; background: #111827; }
-.brand-mark::before { left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); }
-.brand-mark::after { top: 50%; left: 0; right: 0; height: 2px; transform: translateY(-50%); }
-.brand-wordmark { display: flex; flex-direction: column; line-height: 1; }
-.brand-wordmark strong { font-size: 1.05rem; letter-spacing: -0.03em; }
-.brand-wordmark span { margin-top: 0.28rem; font-size: 0.48rem; line-height: 1.2; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.62; white-space: normal; }
-.brand-lockup-dark .brand-wordmark { color: #fff; }
+.brand-lockup-dark .brand-wordmark {
+  color: #fff;
+}
 
-::selection { background: #bdeff5; color: #111827; }
+::selection {
+  background: #bdeff5;
+  color: #111827;
+}
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { @apply bg-slate-300 rounded-full; }
-::-webkit-scrollbar-track { background: transparent; }
+.responsive-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.responsive-table colgroup {
+  display: none;
+}
+
+.responsive-table th,
+.responsive-table td {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1200px) {
+  .responsive-table colgroup {
+    display: table-column-group;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 rounded-full;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 1199px) {
+
+  .responsive-table,
+  .responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .responsive-table tbody {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .responsive-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem 0.75rem;
+    min-width: 0;
+    padding: 0.75rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    background: #fff;
+  }
+
+  .responsive-table tbody td {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.25rem !important;
+    text-align: right !important;
+  }
+
+  .responsive-table tbody td::before {
+    flex: 0 1 auto;
+    color: #64748b;
+    content: attr(data-label);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .responsive-table tbody td[colspan] {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+
+  .responsive-table tbody td[colspan]::before {
+    content: none;
+  }
+
+  .responsive-table tbody td[data-label="Ações"] {
+    grid-column: 1 / -1;
+    display: block;
+    text-align: left !important;
+  }
+
+  .responsive-table tbody td[data-label="Ações"]::before {
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  .responsive-table tbody td[data-label="Produção"] {
+    grid-column: 1 / -1;
+    display: block;
+    text-align: left !important;
+  }
+
+  .responsive-table tbody td[data-label="Produção"]::before {
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+
+  .responsive-table tbody td[data-label="Ações"]>div:not(.grid) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.4rem;
+  }
+}
+
+/* Logo CMYK + mira de registro */
+.cmyk-logo {
+  --s: 28px;
+  /* tamanho; em compact use 22px via CSS abaixo */
+  position: relative;
+  display: block;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background:
+    /* quadrantes do anel */
+    conic-gradient(from -90deg,
+      #00a8e8 0deg 90deg,
+      /* ciano */
+      #e4007c 90deg 180deg,
+      /* magenta */
+      #ffed00 180deg 270deg,
+      /* amarelo */
+      #111111 270deg 360deg
+      /* preto */
+    );
+  /* furo branco no centro (anel) */
+  -webkit-mask: radial-gradient(circle,
+      transparent 0 28%,
+      #000 29% 100%);
+  mask: radial-gradient(circle,
+      transparent 0 28%,
+      #000 29% 100%);
+}
+
+/* cruz preta (mira) */
+.cmyk-logo::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background:
+    linear-gradient(#111 0 0) center/2px 100% no-repeat,
+    linear-gradient(#111 0 0) center/100% 2px no-repeat;
+  -webkit-mask: none;
+  mask: none;
+  pointer-events: none;
+}
+
+/* ponto central preto */
+.cmyk-logo::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18%;
+  height: 18%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #111;
+  -webkit-mask: none;
+  mask: none;
+}
+
+/* sidebar escura / compacto */
+.brand-lockup--compact .cmyk-logo {
+  --s: 22px;
+}
+
+.brand-lockup--dark .cmyk-logo::before,
+.brand-lockup--dark .cmyk-logo::after {
+  /* na sidebar escura a mira continua preta; se quiser branca:
+  background: #fff; */
+}

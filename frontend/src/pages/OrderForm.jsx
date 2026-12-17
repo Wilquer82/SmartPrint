@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Plus, Trash2, Save, UserPlus, Ruler } from 'lucide-react';
 import { api, fmt } from '../api';
+import { addCalendarMonths, calendarDate, getSaoPauloDateKey } from '../dateUtils.js';
 import Modal from '../components/Modal.jsx';
 import MeasureCalculator from '../components/MeasureCalculator.jsx';
 import { calculateAreaPerPiece } from './measurements.js';
 import { splitInstallmentAmounts } from './installmentMath.js';
 import { getOrderDocumentLabel, roundOrderTotalUp } from './orderPresentation.js';
+import { getQuantityPrice } from './catalogPricing.js';
+import { getCategoryLabel, itemTotal, normalizeSkippedStages, priorityLabels, productCategories, productionStages, requiresQuoteClient, serializeOrderItems, updateSkippedStagesForRequirement } from './printshop.js';
+import GraphicItemFields from '../components/GraphicItemFields.jsx';
 
 const emptyItem = { description: '', quantity: 1, unitPrice: 0, total: 0 };
 const emptyCatalogMeasure = {
@@ -14,11 +18,15 @@ const emptyCatalogMeasure = {
   lengthPerPiece: '',
   width: '',
   height: '',
-  dimensionUnit: 'cm',
-  moldEnabled: false,
-  moldFactor: '1',
+  distanceKm: '',
+  dimensionUnit: 'm',
 };
-const saleUnitLabels = { unit: 'un.', linear_meter: 'm', square_meter: 'm²' };
+const emptyNewClient = {
+  name: '', phone: '', email: '', document: '', address: '', addressNumber: '',
+  addressComplement: '', neighborhood: '', city: '', state: '', zipCode: '',
+  stateRegistration: '', contact: '',
+};
+const saleUnitLabels = { unit: 'un.', linear_meter: 'm', square_meter: 'm²', kilometer: 'km' };
 
 export default function OrderForm({ modal = false, open = true, onSaved, onCancel }) {
   const { id } = useParams();
@@ -29,28 +37,37 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
   const [products, setProducts] = useState([]);
   const [catalogError, setCatalogError] = useState('');
   const [catalogProductId, setCatalogProductId] = useState('');
+  const [catalogCategory, setCatalogCategory] = useState('');
   const [catalogMeasure, setCatalogMeasure] = useState(emptyCatalogMeasure);
   const [clientId, setClientId] = useState('');
   const [items, setItems] = useState([{ ...emptyItem }]);
   const [discount, setDiscount] = useState(0);
   const [downPayment, setDownPayment] = useState(0);
   const [orderStatus, setOrderStatus] = useState('pendente');
-  const [quickOrder, setQuickOrder] = useState(false);
   const [amountPaid, setAmountPaid] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('pix');
   const [deliveryDate, setDeliveryDate] = useState('');
   const [observations, setObservations] = useState('');
+  const [attachments, setAttachments] = useState([]);
+  const [priority, setPriority] = useState('normal');
+  const [skippedStages, setSkippedStages] = useState(['acabamento']);
   const [installments, setInstallments] = useState([]); // {dueDate, amount}
   const [instCount, setInstCount] = useState(1);
   const [firstDue, setFirstDue] = useState('');
   const [showNewClient, setShowNewClient] = useState(false);
   const [showMeasureCalculator, setShowMeasureCalculator] = useState(false);
-  const [newClient, setNewClient] = useState({ name: '', phone: '', email: '' });
+  const [newClient, setNewClient] = useState(emptyNewClient);
   const [saving, setSaving] = useState(false);
+  const [clientRequiredThreshold, setClientRequiredThreshold] = useState(100);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
 
   useEffect(() => {
     api('/api/clients').then(setClients);
     api('/api/products').then(setProducts).catch((error) => setCatalogError(error.message));
+    api('/api/orders/settings')
+      .then((settings) => { setClientRequiredThreshold(settings.clientRequiredThreshold); setSettingsLoaded(true); })
+      .catch((error) => setSettingsError(error.message));
     if (isEdit) {
       api(`/api/orders/${id}`).then((o) => {
         setClientId(o.client?._id || o.client);
@@ -60,20 +77,37 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
         setOrderStatus(o.status || 'pendente');
         setAmountPaid(o.amountPaid || 0);
         setPaymentMethod(o.paymentMethod || 'pix');
-        setDeliveryDate(o.deliveryDate ? new Date(o.deliveryDate).toISOString().slice(0, 10) : '');
+        setDeliveryDate(calendarDate(o.deliveryDate));
         setObservations(o.observations || '');
-        setInstallments(o.installments?.map((p) => ({ dueDate: new Date(p.dueDate).toISOString().slice(0, 10), amount: p.amount })) || []);
+        setAttachments(o.attachments || []);
+        setPriority(o.priority || 'normal');
+        setSkippedStages(normalizeSkippedStages(o.skippedStages || []));
+        setInstallments(o.installments?.map((p) => ({ dueDate: calendarDate(p.dueDate), amount: p.amount })) || []);
       });
     }
   }, [id]);
 
-  const itemsTotal = items.reduce((s, i) => s + (Number(i.quantity) * Number(i.unitPrice) || 0), 0);
+  const itemsTotal = items.reduce((sum, item) => sum + itemTotal(item), 0);
   const finalValue = roundOrderTotalUp(itemsTotal, discount);
+  const quoteItems = items.map((item) => item.category ? item : {
+    ...item,
+    category: products.find((product) => product._id === item.productId)?.category,
+  });
+  const clientRequired = (!isEdit || orderStatus === 'pendente')
+    && requiresQuoteClient(finalValue, quoteItems, clientRequiredThreshold);
+  const selectedClient = clients.find((client) => client._id === clientId);
+  const clientRequirementError = clientRequired && (!selectedClient?.name?.trim() || !selectedClient?.phone?.trim())
+    ? 'Este orçamento exige cliente cadastrado com nome e telefone.'
+    : '';
   const selectedProduct = products.find((product) => product._id === catalogProductId);
+  const visibleProducts = catalogCategory
+    ? products.filter((product) => catalogCategory === 'sem_categoria' ? !product.category : product.category === catalogCategory)
+    : products;
   const pieceCount = Number(catalogMeasure.pieceCount);
   const lengthPerPiece = Number(catalogMeasure.lengthPerPiece);
   const width = Number(catalogMeasure.width);
   const height = Number(catalogMeasure.height);
+  const distanceKm = Number(catalogMeasure.distanceKm);
   let catalogQuantity = 0;
   let catalogValid = false;
 
@@ -83,31 +117,41 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
   } else if (selectedProduct?.saleUnit === 'linear_meter') {
     catalogQuantity = pieceCount * lengthPerPiece;
     catalogValid = Number.isInteger(pieceCount) && pieceCount > 0 && Number.isFinite(lengthPerPiece) && lengthPerPiece > 0;
+  } else if (selectedProduct?.saleUnit === 'kilometer') {
+    catalogQuantity = distanceKm;
+    catalogValid = Number.isFinite(distanceKm) && distanceKm > 0;
   } else if (selectedProduct?.saleUnit === 'square_meter') {
-    const moldFactor = Number(catalogMeasure.moldFactor);
-    const moldValid = !catalogMeasure.moldEnabled || (Number.isFinite(moldFactor) && moldFactor > 0);
     const areaPerPiece = calculateAreaPerPiece({
       width,
       height,
       unit: catalogMeasure.dimensionUnit,
-      moldEnabled: catalogMeasure.moldEnabled,
-      moldFactor,
     });
     catalogQuantity = areaPerPiece * pieceCount;
     catalogValid = Number.isInteger(pieceCount) && pieceCount > 0
       && Number.isFinite(width) && width > 0
       && Number.isFinite(height) && height > 0
-      && moldValid
       && Number.isFinite(catalogQuantity);
   }
-  const catalogTotal = selectedProduct ? catalogQuantity * selectedProduct.price : 0;
+  const catalogPricing = selectedProduct && catalogValid ? getQuantityPrice(selectedProduct, catalogQuantity) : { unitPrice: selectedProduct?.price || 0, total: 0, minQuantity: null };
+  const catalogTotal = catalogPricing.total;
   catalogValid = catalogValid && Number.isFinite(catalogTotal);
 
   const updateItem = (idx, field, val) => {
-    const next = [...items];
-    next[idx][field] = val;
-    next[idx].total = Number(next[idx].quantity) * Number(next[idx].unitPrice) || 0;
-    setItems(next);
+    setItems((current) => current.map((item, index) => {
+      if (index !== idx) return item;
+      const next = { ...item, [field]: val };
+      if (field === 'quantity' && item.productId && ['unit', 'kilometer'].includes(item.saleUnit) && Number(val) > 0 && Number.isFinite(Number(val))) {
+        const product = products.find((p) => p._id === item.productId);
+        if (product) {
+          next.unitPrice = getQuantityPrice(product, Number(val)).unitPrice;
+        }
+        next.measurements = item.saleUnit === 'unit'
+          ? { ...item.measurements, pieceCount: Number(val) }
+          : { ...item.measurements, distanceKm: Number(val) };
+      }
+      next.total = itemTotal(next);
+      return next;
+    }));
   };
 
   const addCatalogItem = () => {
@@ -117,26 +161,30 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
       ? { pieceCount: count }
       : selectedProduct.saleUnit === 'linear_meter'
         ? { pieceCount: count, lengthPerPiece }
-        : {
-          pieceCount: count,
-          width,
-          height,
-          dimensionUnit: catalogMeasure.dimensionUnit,
-          moldEnabled: catalogMeasure.moldEnabled,
-          moldFactor: catalogMeasure.moldEnabled ? Number(catalogMeasure.moldFactor) : undefined,
-        };
+        : selectedProduct.saleUnit === 'kilometer'
+          ? { distanceKm }
+          : {
+            pieceCount: count,
+            width,
+            height,
+            dimensionUnit: catalogMeasure.dimensionUnit,
+          };
     const description = selectedProduct.saleUnit === 'unit'
       ? selectedProduct.name
       : selectedProduct.saleUnit === 'linear_meter'
         ? `${selectedProduct.name} - ${lengthPerPiece} m x ${count} peça(s)`
-        : `${selectedProduct.name} - ${width} x ${height} ${catalogMeasure.dimensionUnit} - ${count} peça(s)`;
+        : selectedProduct.saleUnit === 'kilometer'
+          ? `${selectedProduct.name} - ${distanceKm} km`
+          : `${selectedProduct.name} - ${width} x ${height} ${catalogMeasure.dimensionUnit} - ${count} peça(s)`;
     setItems((current) => [...current, {
       productId: selectedProduct._id,
       productName: selectedProduct.name,
+      category: selectedProduct.category,
       saleUnit: selectedProduct.saleUnit,
       description,
       quantity: catalogQuantity,
-      unitPrice: selectedProduct.price,
+      unitPrice: catalogPricing.unitPrice,
+      pricingBasis: { basePrice: selectedProduct.price, priceTiers: selectedProduct.priceTiers || [] },
       total: catalogTotal,
       measurements,
     }]);
@@ -147,39 +195,32 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
   const generateInstallments = () => {
     const n = Math.min(12, Math.max(1, Number(instCount) || 1));
     const amounts = splitInstallmentAmounts(finalValue - Number(downPayment || 0), n);
-    const start = firstDue ? new Date(firstDue) : new Date();
     const arr = [];
     for (let i = 0; i < n; i++) {
-      const d = new Date(start);
-      d.setMonth(d.getMonth() + i);
-      arr.push({ dueDate: d.toISOString().slice(0, 10), amount: amounts[i] });
+      arr.push({ dueDate: addCalendarMonths(firstDue || getSaoPauloDateKey(), i), amount: amounts[i] });
     }
     setInstallments(arr);
   };
 
   const save = async (e) => {
     e.preventDefault();
+    if (!settingsLoaded) return alert(settingsError || 'Não foi possível carregar as configurações do orçamento.');
+    if (clientRequirementError) return alert(clientRequirementError);
     setSaving(true);
     try {
       const body = {
         client: clientId || null,
-        items: items
-          .filter((i) => i.productId || i.description?.trim())
-          .map((item) => item.productId
-            ? {
-              ...(item._id ? { _id: item._id } : {}),
-              productId: item.productId,
-              quantity: item.quantity,
-              measurements: item.measurements,
-            }
-            : item),
+        items: serializeOrderItems(items),
         discount: Number(discount) || 0,
         downPayment: Number(downPayment) || 0,
         paymentMethod,
         deliveryDate: deliveryDate || undefined,
         observations,
+        attachments: attachments.filter((item) => item.label?.trim() || item.url?.trim()),
+        priority,
+        skippedStages,
+        status: orderStatus,
         installments: installments.map((p) => ({ ...p, dueDate: new Date(p.dueDate) })),
-        ...(!isEdit && quickOrder ? { quickOrder: true } : {}),
       };
       const saved = isEdit
         ? await api(`/api/orders/${id}`, { method: 'PUT', body })
@@ -201,37 +242,27 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
       setClients([...clients, c]);
       setClientId(c._id);
       setShowNewClient(false);
-      setNewClient({ name: '', phone: '', email: '' });
+      setNewClient(emptyNewClient);
     } catch (e) { alert(e.message); }
   };
 
   const content = (
-    <div className="space-y-5 max-w-4xl">
+    <div className="w-full min-w-0 space-y-5">
       {!modal && <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">
             {isEdit
               ? `Editar ${getOrderDocumentLabel({ status: orderStatus, amountPaid })}`
-              : quickOrder ? 'Novo Pedido rápido' : 'Novo Orçamento'}
+              : 'Novo Orçamento'}
           </h1>
-          <p className="text-sm text-slate-500">Orçamentos e pedidos de serviços gráficos</p>
+          <p className="text-sm text-slate-500">Grandes formatos · Adesivagem · Gestão Gráfica · Demonstração</p>
         </div>
         <Link to="/pedidos" className="text-sm text-slate-500 hover:underline">← Voltar</Link>
       </div>}
 
       <form onSubmit={save} className="space-y-5">
         {!isEdit && (
-          <fieldset className="bg-white rounded-xl border shadow-sm p-5 space-y-3">
-            <legend className="font-semibold px-1">Tipo de registro</legend>
-            <label className="flex items-start gap-3 text-sm">
-              <input type="radio" name="orderType" checked={!quickOrder} onChange={() => setQuickOrder(false)} className="mt-0.5" />
-              <span><strong>Orçamento</strong><span className="block text-slate-500">Fica pendente até ser aprovado.</span></span>
-            </label>
-            <label className="flex items-start gap-3 text-sm">
-              <input type="radio" name="orderType" checked={quickOrder} onChange={() => setQuickOrder(true)} className="mt-0.5" />
-              <span><strong>Pedido rápido</strong><span className="block text-slate-500">Já aprovado, sem exigir cadastro de cliente (ex.: fotocópia).</span></span>
-            </label>
-          </fieldset>
+          <p className="rounded-lg border bg-white p-4 text-sm text-slate-600">Orçamentos ficam pendentes até aprovação. Para xerox e balcão, use <Link to="/pedido-rapido" className="font-medium text-brand-700 underline">Pedido rápido · F2</Link>.</p>
         )}
 
         {/* Cliente */}
@@ -250,6 +281,10 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
               <UserPlus size={16} /> Novo
             </button>
           </div>
+          {settingsError && <p role="alert" className="text-sm text-red-600">Não foi possível carregar a regra de cliente: {settingsError}</p>}
+          {clientRequired && !clientRequirementError && <p role="status" className="text-sm text-amber-700">Cliente com nome e telefone obrigatório para este orçamento.</p>}
+          {clientRequirementError && <p role="alert" className="text-sm text-red-600">{clientRequirementError}</p>}
+          {!clientRequired && <p className="text-xs text-slate-500">Cliente opcional até {fmt(clientRequiredThreshold)} para serviços sem categoria especial.</p>}
         </div>
 
         {/* Itens */}
@@ -271,6 +306,14 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
               <p className="text-xs text-slate-500">Prévia estimada. O preço cadastrado será validado novamente ao salvar o pedido.</p>
             </div>
             {catalogError && <p role="alert" className="text-sm text-red-600">{catalogError}</p>}
+            <label className="block text-sm">
+              Filtrar por categoria
+              <select value={catalogCategory} onChange={(event) => { setCatalogCategory(event.target.value); setCatalogProductId(''); }} className="mt-1 w-full rounded-lg border bg-white px-3 py-2">
+                <option value="">Todas as categorias</option>
+                <option value="sem_categoria">Sem categoria</option>
+                {productCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+              </select>
+            </label>
             <select
               id="catalog-product"
               value={catalogProductId}
@@ -278,9 +321,9 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
               className="w-full rounded-lg border bg-white px-3 py-2 text-sm"
             >
               <option value="">Selecione um produto ativo...</option>
-              {products.map((product) => (
+              {visibleProducts.map((product) => (
                 <option key={product._id} value={product._id}>
-                  {product.name} · {fmt(product.price)}/{saleUnitLabels[product.saleUnit]}
+                  {product.name} · {getCategoryLabel(product.category)} · {fmt(product.price)}/{saleUnitLabels[product.saleUnit]}
                 </option>
               ))}
             </select>
@@ -304,47 +347,40 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
                     </label>
                   </div>
                 )}
+                {selectedProduct.saleUnit === 'kilometer' && (
+                  <label className="block text-sm">
+                    Distância (km)
+                    <input type="number" min="0" step="any" value={catalogMeasure.distanceKm} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, distanceKm: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
+                  </label>
+                )}
                 {selectedProduct.saleUnit === 'square_meter' && (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <label className="text-sm">
-                        Largura
-                        <input type="number" min="0" step="any" value={catalogMeasure.width} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, width: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
-                      </label>
-                      <label className="text-sm">
-                        Altura
-                        <input type="number" min="0" step="any" value={catalogMeasure.height} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, height: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
-                      </label>
-                      <label className="text-sm">
-                        Medida
-                        <select value={catalogMeasure.dimensionUnit} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, dimensionUnit: event.target.value })} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2">
-                          <option value="cm">cm</option>
-                          <option value="m">m</option>
-                        </select>
-                      </label>
-                      <label className="text-sm">
-                        Quantidade de peças
-                        <input type="number" min="1" step="1" value={catalogMeasure.pieceCount} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, pieceCount: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
-                      </label>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="inline-flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={catalogMeasure.moldEnabled} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, moldEnabled: event.target.checked })} />
-                        Aplicar fator de molde
-                      </label>
-                      {catalogMeasure.moldEnabled && (
-                        <label className="text-sm">
-                          Fator
-                          <input type="number" min="0" step="any" value={catalogMeasure.moldFactor} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, moldFactor: event.target.value })} className="ml-2 w-24 rounded-lg border px-2 py-1.5" />
-                        </label>
-                      )}
-                    </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <label className="text-sm">
+                      Largura
+                      <input type="number" min="0" step="any" value={catalogMeasure.width} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, width: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                      Altura
+                      <input type="number" min="0" step="any" value={catalogMeasure.height} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, height: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                      Medida
+                      <select value={catalogMeasure.dimensionUnit} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, dimensionUnit: event.target.value })} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2">
+                        <option value="cm">cm</option>
+                        <option value="m">m</option>
+                      </select>
+                    </label>
+                    <label className="text-sm">
+                      Quantidade de peças
+                      <input type="number" min="1" step="1" value={catalogMeasure.pieceCount} onChange={(event) => setCatalogMeasure({ ...catalogMeasure, pieceCount: event.target.value })} className="mt-1 block w-full rounded-lg border px-3 py-2" />
+                    </label>
                   </div>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm">
                   <span>
                     Quantidade calculada: <strong>{catalogValid ? catalogQuantity.toFixed(4).replace('.', ',') : '—'} {saleUnitLabels[selectedProduct.saleUnit]}</strong>
-                    {' · '}Preço: <strong>{fmt(selectedProduct.price)}</strong>
+                    {' · '}Preço: <strong>{fmt(catalogPricing.unitPrice)}</strong>
+                    {' · '}{catalogPricing.minQuantity ? `Faixa a partir de ${catalogPricing.minQuantity}` : 'Preço base'}
                     {' · '}Total: <strong className="text-brand-700">{catalogValid ? fmt(catalogTotal) : '—'}</strong>
                   </span>
                   <button type="button" disabled={!catalogValid} onClick={addCatalogItem} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50">
@@ -354,50 +390,68 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
               </div>
             )}
           </div>
+
+          {/* Lista de itens (sempre visível) */}
           <div className="space-y-2">
             {items.map((it, idx) => (
-              <div key={idx} className="grid grid-cols-12 items-center gap-2">
+              <div key={idx} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-12">
                 {it.productId ? (
-                  <div className="col-span-11 flex min-w-0 items-center gap-3 rounded-lg border bg-slate-50 px-3 py-2">
+                  <div className="col-span-full flex min-w-0 items-center gap-3 rounded-lg border bg-slate-50 px-3 py-2 sm:col-span-11">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{it.description}</div>
                       <div className="text-xs text-slate-500">
                         {Number(it.quantity).toFixed(4).replace('.', ',')} {saleUnitLabels[it.saleUnit] || ''}
                         {' × '}{fmt(it.unitPrice)}{it.saleUnit ? `/${saleUnitLabels[it.saleUnit]}` : ''}
+                        {' · '}{getCategoryLabel(it.category || products.find((product) => product._id === it.productId)?.category)}
                       </div>
+                      {['unit', 'kilometer'].includes(it.saleUnit) && <label className="mt-2 block text-xs">{it.saleUnit === 'kilometer' ? 'Distância (km)' : 'Quantidade'}
+                        <input type="number" min={it.saleUnit === 'unit' ? '1' : '0.01'} step={it.saleUnit === 'unit' ? '1' : 'any'} value={it.quantity} onChange={(event) => updateItem(idx, 'quantity', event.target.value)} className="ml-2 w-24 rounded border bg-white px-2 py-1" />
+                      </label>}
                     </div>
-                    <strong className="shrink-0 text-sm">{fmt(Number(it.quantity) * Number(it.unitPrice))}</strong>
+                    <strong className="shrink-0 text-sm">{fmt(itemTotal(it))}</strong>
                   </div>
                 ) : (
                   <>
                     <input
-                      className="col-span-6 rounded-lg border px-3 py-2 text-sm"
+                      className="col-span-full min-w-0 rounded-lg border px-3 py-2 text-sm sm:col-span-6"
                       placeholder="Descrição (ex: Banner 2x1m, Adesivo 100un...)"
                       value={it.description}
                       onChange={(e) => updateItem(idx, 'description', e.target.value)}
                     />
                     <input
                       type="number" min="0" step="any"
-                      className="col-span-2 rounded-lg border px-3 py-2 text-sm"
+                      className="col-span-full min-w-0 rounded-lg border px-3 py-2 text-sm sm:col-span-2"
                       placeholder="Qtd"
                       value={it.quantity}
                       onChange={(e) => updateItem(idx, 'quantity', e.target.value)}
                     />
                     <input
                       type="number" min="0" step="any"
-                      className="col-span-3 rounded-lg border px-3 py-2 text-sm"
+                      className="col-span-full min-w-0 rounded-lg border px-3 py-2 text-sm sm:col-span-3"
                       placeholder="Preço unit. (R$)"
                       value={it.unitPrice}
                       onChange={(e) => updateItem(idx, 'unitPrice', e.target.value)}
                     />
+                    <select
+                      aria-label={`Categoria do item ${idx + 1}`}
+                      className="col-span-full min-w-0 rounded-lg border px-3 py-2 text-sm sm:col-span-11"
+                      value={it.category || ''}
+                      onChange={(event) => updateItem(idx, 'category', event.target.value)}
+                    >
+                      <option value="">Sem categoria</option>
+                      {productCategories.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}
+                    </select>
                   </>
                 )}
-                <button type="button" onClick={() => setItems(items.filter((_, i) => i !== idx))} className="col-span-1 text-red-500 hover:bg-red-50 p-2 rounded-lg">
+                <button type="button" onClick={() => setItems(items.filter((_, i) => i !== idx))} className="col-span-full justify-self-end p-2 text-red-500 rounded-lg hover:bg-red-50 sm:col-span-1">
                   <Trash2 size={16} />
                 </button>
+                <GraphicItemFields item={it} onChange={(field, value) => updateItem(idx, field, value)} />
               </div>
             ))}
           </div>
+
+          {/* Subtotal / Desconto / Total (sempre visível) */}
           <div className="flex justify-end gap-6 pt-3 border-t text-sm">
             <div>Subtotal: <strong>{fmt(itemsTotal)}</strong></div>
             <div className="flex items-center gap-2">
@@ -408,9 +462,9 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
           </div>
         </div>
 
-        {/* Parcelamento / desdobramento de pagamento */}
+        {/* Parcelas */}
         <div className="bg-white rounded-xl border shadow-sm p-5 space-y-4">
-          <h2 className="font-semibold">Desdobramento de Pagamento (Parcelas)</h2>
+          <h2 className="font-semibold">Parcelas</h2>
           <div>
             <label className="text-sm font-medium">Forma de pagamento</label>
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="mt-1 w-full px-3 py-2 border rounded-lg text-sm bg-white">
@@ -449,11 +503,11 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
           {installments.length > 0 && (
             <div className="space-y-2">
               {installments.map((p, i) => (
-                <div key={i} className="grid grid-cols-12 gap-2 items-center text-sm">
-                  <span className="col-span-2 text-slate-500">{i + 1}ª parcela</span>
-                  <input type="date" value={p.dueDate} onChange={(e) => { const n = [...installments]; n[i].dueDate = e.target.value; setInstallments(n); }} className="col-span-5 px-3 py-2 border rounded-lg" />
-                  <input type="number" step="any" value={p.amount} onChange={(e) => { const n = [...installments]; n[i].amount = e.target.value; setInstallments(n); }} className="col-span-4 px-3 py-2 border rounded-lg" />
-                  <button type="button" onClick={() => setInstallments(installments.filter((_, x) => x !== i))} className="col-span-1 text-red-500"><Trash2 size={14} /></button>
+                <div key={i} className="grid grid-cols-1 gap-2 items-center text-sm sm:grid-cols-12">
+                  <span className="col-span-full text-slate-500 sm:col-span-2">{i + 1}ª parcela</span>
+                  <input type="date" value={p.dueDate} onChange={(e) => { const n = [...installments]; n[i].dueDate = e.target.value; setInstallments(n); }} className="col-span-full min-w-0 px-3 py-2 border rounded-lg sm:col-span-5" />
+                  <input type="number" step="any" value={p.amount} onChange={(e) => { const n = [...installments]; n[i].amount = e.target.value; setInstallments(n); }} className="col-span-full min-w-0 px-3 py-2 border rounded-lg sm:col-span-4" />
+                  <button type="button" onClick={() => setInstallments(installments.filter((_, x) => x !== i))} className="col-span-full justify-self-end text-red-500 sm:col-span-1"><Trash2 size={14} /></button>
                 </div>
               ))}
             </div>
@@ -466,10 +520,35 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
             <label className="text-sm font-medium">Data de entrega prevista</label>
             <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} className="mt-1 block px-3 py-2 border rounded-lg text-sm" />
           </div>
+          <label className="block text-sm font-medium">Prioridade
+            <select value={priority} onChange={(event) => setPriority(event.target.value)} className="mt-1 block rounded-lg border bg-white px-3 py-2 text-sm">
+              {Object.entries(priorityLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Etapas necessárias neste serviço</legend>
+            <div className="flex flex-wrap gap-4">
+              {productionStages.filter(([key]) => !['entregue', 'impressao'].includes(key)).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={!skippedStages.includes(key)} onChange={(event) => setSkippedStages((current) => updateSkippedStagesForRequirement(current, key, event.target.checked))} />{label}
+              </label>)}
+            </div>
+          </fieldset>
           <div>
             <label className="text-sm font-medium">Observações</label>
             <textarea value={observations} onChange={(e) => setObservations(e.target.value)} rows="3" className="mt-1 w-full px-3 py-2 border rounded-lg text-sm" placeholder="Instruções de produção, material, acabamento..." />
           </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Fotos e anexos por link</legend>
+            <p className="text-xs text-slate-500">Links para foto do local/veículo ou arte aprovada. Os links aparecem no pedido, PDF e WhatsApp.</p>
+            {attachments.map((attachment, index) => (
+              <div key={index} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+                <input aria-label={`Nome do anexo ${index + 1}`} value={attachment.label || ''} onChange={(event) => setAttachments((current) => current.map((item, row) => row === index ? { ...item, label: event.target.value } : item))} placeholder="Ex.: Fachada atual" className="rounded-lg border px-3 py-2 text-sm" />
+                <input aria-label={`Link do anexo ${index + 1}`} type="url" value={attachment.url || ''} onChange={(event) => setAttachments((current) => current.map((item, row) => row === index ? { ...item, url: event.target.value } : item))} placeholder="https://..." className="rounded-lg border px-3 py-2 text-sm" />
+                <button type="button" aria-label={`Remover anexo ${index + 1}`} onClick={() => setAttachments((current) => current.filter((_, row) => row !== index))} className="rounded-lg border px-3 py-2 text-sm">Remover</button>
+              </div>
+            ))}
+            <button type="button" onClick={() => setAttachments((current) => [...current, { label: '', url: '' }])} className="rounded-lg border px-3 py-2 text-sm hover:bg-slate-50">Adicionar link</button>
+          </fieldset>
         </div>
 
         <div className="flex justify-end gap-3 pb-6">
@@ -477,20 +556,39 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
           <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-6 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg font-medium disabled:opacity-50">
             <Save size={16} /> {saving ? 'Salvando...' : isEdit
               ? orderStatus === 'pendente' ? 'Salvar Orçamento' : 'Salvar Pedido'
-              : quickOrder ? 'Criar Pedido rápido' : 'Salvar Orçamento'}
+              : 'Salvar Orçamento'}
           </button>
         </div>
       </form>
 
       <Modal open={showNewClient} onClose={() => setShowNewClient(false)} title="Cadastrar cliente rápido">
-        <div className="space-y-3">
+        <div className="max-h-[75vh] space-y-3 overflow-y-auto">
           <input required placeholder="Nome *" value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
           <input required placeholder="Telefone/WhatsApp (com DDD) *" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-          <input placeholder="E-mail" value={newClient.email} onChange={(e) => setNewClient({ ...newClient, email: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input placeholder="E-mail" value={newClient.email} onChange={(e) => setNewClient({ ...newClient, email: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input placeholder="CPF/CNPJ" value={newClient.document} onChange={(e) => setNewClient({ ...newClient, document: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+            <input placeholder="Endereço (rua/avenida)" value={newClient.address} onChange={(e) => setNewClient({ ...newClient, address: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input placeholder="Número" value={newClient.addressNumber} onChange={(e) => setNewClient({ ...newClient, addressNumber: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input placeholder="Complemento" value={newClient.addressComplement} onChange={(e) => setNewClient({ ...newClient, addressComplement: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input placeholder="Bairro" value={newClient.neighborhood} onChange={(e) => setNewClient({ ...newClient, neighborhood: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input placeholder="Cidade" value={newClient.city} onChange={(e) => setNewClient({ ...newClient, city: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <div className="grid grid-cols-2 gap-3">
+              <input placeholder="UF" maxLength={2} value={newClient.state} onChange={(e) => setNewClient({ ...newClient, state: e.target.value.toUpperCase() })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+              <input placeholder="CEP" value={newClient.zipCode} onChange={(e) => setNewClient({ ...newClient, zipCode: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            </div>
+            <input placeholder="Inscrição Estadual" value={newClient.stateRegistration} onChange={(e) => setNewClient({ ...newClient, stateRegistration: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input placeholder="Contato" value={newClient.contact} onChange={(e) => setNewClient({ ...newClient, contact: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+          </div>
           <button onClick={createClient} className="w-full py-2.5 bg-brand-600 text-white rounded-lg font-medium">Cadastrar e selecionar</button>
         </div>
       </Modal>
       <MeasureCalculator
+        products={products}
         open={showMeasureCalculator}
         onClose={() => setShowMeasureCalculator(false)}
         onAddItem={(item) => setItems((current) => [...current, item])}
@@ -504,7 +602,7 @@ export default function OrderForm({ modal = false, open = true, onSaved, onCance
       onClose={onCancel}
       title={isEdit
         ? `Editar ${getOrderDocumentLabel({ status: orderStatus, amountPaid })}`
-        : quickOrder ? 'Novo Pedido rápido' : 'Novo Orçamento'}
+        : 'Novo Orçamento'}
       wide
     >
       {content}

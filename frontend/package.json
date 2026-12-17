@@ -1,5 +1,5 @@
 {
-  "name": "demo-site",
+  "name": "smartprint-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "eslint ."
   },
   "engines": {
     "node": ">=20.19.0"
@@ -21,6 +22,8 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.19",
+    "eslint": "^8.57.0",
+    "eslint-plugin-react": "^7.37.5",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
     "vite": "^8.3.0"

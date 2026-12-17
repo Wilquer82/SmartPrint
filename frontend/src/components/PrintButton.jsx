@@ -1,39 +1,42 @@
+import React from 'react';
 import { Printer } from 'lucide-react';
 import { api, apiUrl } from '../api.js';
+import { buildOrderThermalHtml, openThermalPrintWindow, writeThermalPrint } from '../pages/thermalPrint.js';
 
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-}[character]));
-
-export default function PrintButton({ orderId, className = '' }) {
+export function printOrderDocument(orderId, format = 'a4') {
   const printOrder = async () => {
-    try {
-      const demoMode = import.meta.env.VITE_DEMO_MODE === 'true';
-      if (demoMode) {
-        const order = await api(`/api/orders/${orderId}`);
-        const printWindow = window.open('', '_blank', 'width=980,height=760');
-        if (!printWindow) throw new Error('Permita pop-ups para imprimir este documento.');
-
-        const items = (order.items || []).map((item) => (
-          `<li>${escapeHtml(item.description)} — ${escapeHtml(item.quantity)} × ${escapeHtml(item.unitPrice)}</li>`
-        )).join('');
-        printWindow.document.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Documento de demonstração</title><body><h1>Documento de demonstração</h1><p>Pedido #${escapeHtml(order.number)}</p><p>Cliente: ${escapeHtml(order.client?.name || 'Cliente de demonstração')}</p><ul>${items}</ul><p>Total: ${escapeHtml(order.finalValue)}</p></body></html>`);
-        printWindow.document.close();
-        printWindow.focus();
-        printWindow.print();
+    if (format === '80mm') {
+      const printWindow = openThermalPrintWindow();
+      if (!printWindow) {
+        alert('Seu navegador bloqueou a janela de impressão. Permita pop-ups e tente novamente.');
         return;
       }
+      try {
+        const order = await api(`/api/orders/${orderId}`);
+        writeThermalPrint(printWindow, buildOrderThermalHtml(order));
+      } catch (error) {
+        printWindow.close();
+        alert(error.message);
+      }
+      return;
+    }
 
+    try {
+      if (import.meta.env.VITE_DEMO_MODE === 'true') {
+        const order = await api(`/api/orders/${orderId}`);
+        const printWindow = openThermalPrintWindow();
+        if (!printWindow) {
+          alert('Seu navegador bloqueou a janela de impressão. Permita pop-ups e tente novamente.');
+          return;
+        }
+        writeThermalPrint(printWindow, buildOrderThermalHtml(order));
+        return;
+      }
+      const tokenValue = localStorage.getItem('sp_token');
       const response = await fetch(apiUrl(`/api/orders/${orderId}/pdf`), {
         headers: {
           'Content-Type': 'application/pdf',
-          ...(localStorage.getItem('sp_token')
-            ? { Authorization: `Bearer ${localStorage.getItem('sp_token')}` }
-            : {}),
+          ...(tokenValue ? { Authorization: `Bearer ${tokenValue}` } : {}),
         },
       });
 
@@ -58,14 +61,17 @@ export default function PrintButton({ orderId, className = '' }) {
       alert(e.message);
     }
   };
+  return printOrder();
+}
 
+export default function PrintButton({ orderId, format = 'a4', label = format === '80mm' ? '80 mm' : 'Imprimir', className = '' }) {
   return (
     <button
       type="button"
-      onClick={printOrder}
+      onClick={() => printOrderDocument(orderId, format)}
       className={`inline-flex items-center gap-2 rounded-lg border text-sm hover:bg-slate-50 ${className}`}
     >
-      <Printer size={16} /> Imprimir
+      <Printer size={16} /> {label}
     </button>
   );
 }

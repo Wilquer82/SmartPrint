@@ -1,6 +1,6 @@
 # Gestão Gráfica — demonstração
 
-Aplicação de demonstração para acompanhar orçamentos, pedidos, produção, produtos e contas.
+Aplicação de demonstração para acompanhar propostas, orçamentos, pedidos, produção, pedido rápido, clientes, produtos, caixa, usuários, auditoria e contas. Atualizada em 17/12/2026 com o frontend da branch `feat/printshop-workflow` do sistema completo, reaplicando a camada demo (mock local) por cima.
 
 ## Publicar no Render
 
@@ -26,7 +26,11 @@ Para executar uma versão integrada ao backend com autenticação, defina `VITE_
 
 ## Funcionalidades
 
-- Orçamentos e pedidos com estados de pagamento e produção.
-- Cadastro demonstrativo de clientes, produtos e contas.
-- Dashboard financeiro e listas com filtros e paginação.
-- Ações de fluxo e impressão local de documentos demonstrativos.
+- Propostas comerciais com status, itens, validade e impressão local.
+- Orçamentos e pedidos com estados de pagamento e produção, pedido rápido de balcão.
+- Dashboard de produção por etapas (arte, impressão, acabamento, entregue) com responsáveis.
+- Fechamento de caixa diário com sangria, suprimento e conferência por forma de pagamento.
+- Usuários por perfil (admin, atendente, produção) e auditoria de ações.
+- Cadastro demonstrativo de clientes, produtos e contas; exportação CSV gerada localmente.
+- Dashboard financeiro, painel do dia com prazos/tarefas e listas com filtros e paginação.
+- WhatsApp apenas como pré-visualização/cópia da mensagem fictícia — nada é enviado.
